@@ -1539,6 +1539,7 @@
   let currentPanel = null;
 
   function saveData() {
+    if (demoBackup) return; // örnek veri kaydedilmez
     data.updatedAt = Date.now();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     scheduleCloudPush();
@@ -3678,7 +3679,51 @@
     document.body.append(tourHl, tourBubble);
   }
 
+  // Öğretici için örnek veri: yalnızca anlatım sırasında gösterilir, kapanınca gerçek veri geri gelir
+  let demoBackup = null;
+  let demoSelBackup = null;
+  function demoData() {
+    const now = Date.now(), day = 86400000, h = 3600000;
+    const base = demoBackup || data;
+    return {
+      categories: [
+        { id: "demo-w1", name: "Matematik", color: "#4fc3f7", folder: "work" },
+        { id: "demo-w2", name: "Fizik", color: "#26d9a0", folder: "work" },
+        { id: "demo-l1", name: "Instagram", color: "#ff4d86", folder: "limit", limitMin: 60 },
+        { id: "demo-d1", name: "Tez raporu", color: "#ffb74d", folder: "deadline", deadline: now + 2 * day },
+        { id: "demo-d1s", name: "Kaynakça", color: "#9575ff", folder: "work", parentId: "demo-d1" }
+      ],
+      presets: base.presets || [],
+      records: [
+        { id: "demo-r1", categoryId: "demo-w1", start: now - 2 * h, end: now - 2 * h + 1500000 },
+        { id: "demo-r2", categoryId: "demo-l1", start: now - h, end: now - h + 1200000 }
+      ],
+      todos: [
+        { id: "demo-t1", text: "Türev konu tekrarı", done: false, skipped: false, categoryId: "demo-w1", topic: "Türev", createdAt: now },
+        { id: "demo-t2", text: "Deneme sorusu çöz", done: true, skipped: false, categoryId: "demo-w2", createdAt: now - 1000 }
+      ],
+      repeats: [],
+      updatedAt: now
+    };
+  }
+  function startDemo() {
+    if (demoBackup) return;
+    demoBackup = data;
+    demoSelBackup = selectedCatId;
+    data = demoData();
+    selectedCatId = "demo-w1";
+    renderAll();
+  }
+  function endDemo() {
+    if (!demoBackup) return;
+    data = demoBackup;
+    demoBackup = null;
+    selectedCatId = demoSelBackup;
+    renderAll();
+  }
+
   function tourEnd() {
+    endDemo();
     tourSeq++;
     if (tourHl) tourHl.remove();
     if (tourBubble) tourBubble.remove();
@@ -3690,6 +3735,7 @@
   function tourStart() {
     tourEnd();
     if (currentPanel) closePanel(); // açık yan pencere (ör. Nasıl kullanılır) kapanır, 1. adım görünür olur
+    startDemo();
     tourEnsureDom();
     tourIdx = 0;
     window.addEventListener("resize", tourRefresh);
