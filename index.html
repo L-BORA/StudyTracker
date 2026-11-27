@@ -3309,7 +3309,7 @@
       const mid = (a0 + a1) / 2;
       const pct = Math.round((it.sec / total) * 100);
       const vars = `--i:${i};--c:${it.cat.color};--hx:${(Math.cos(mid) * 6).toFixed(2)}px;--hy:${(Math.sin(mid) * 6).toFixed(2)}px;--sx:${(Math.cos(mid) * 12).toFixed(2)}px;--sy:${(Math.sin(mid) * 12).toFixed(2)}px`;
-      visible.push(`<path class="seg" d="${d}" fill="${it.cat.color}" stroke="rgba(0,0,0,.45)" stroke-width="2" style="${vars}"/>`);
+      visible.push(`<path class="seg" d="${d}" fill="${it.cat.color}" stroke="none"  style="${vars}"/>`);
       // Görünmez, daha geniş dokunma alanı (küçük dilimler kolay seçilsin)
       const width = full ? span : Math.max(span, MIN_SPAN);
       const hs = full ? a0 : mid - width / 2, he = full ? a0 + 2 * Math.PI : mid + width / 2;
