@@ -2114,7 +2114,7 @@
   async function signIn() {
     try {
       setCloudStatus("Google girişi bekleniyor…");
-      await firebase.auth().signInWithPopup(new firebase.auth.GoogleProvider());
+      await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
     } catch (e) {
       console.error("Google girişi hatası:", e);
       const detail = (e && (e.code || e.message)) || String(e);
