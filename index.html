@@ -2116,7 +2116,9 @@
       setCloudStatus("Google girişi bekleniyor…");
       await firebase.auth().signInWithPopup(new firebase.auth.GoogleProvider());
     } catch (e) {
-      setCloudStatus("Giriş yapılamadı" + (e.code ? " · " + e.code : ""));
+      console.error("Google girişi hatası:", e);
+      const detail = (e && (e.code || e.message)) || String(e);
+      setCloudStatus("Giriş yapılamadı · " + String(detail).slice(0, 140));
       renderAccount();
     }
   }
