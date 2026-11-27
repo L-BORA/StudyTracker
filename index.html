@@ -1489,16 +1489,7 @@
   ];
 
   const defaultData = {
-    categories: [
-      { id: "c1", name: "AYT biyoloji", color: "#4fc3f7", folder: "work" },
-      { id: "c2", name: "AYT fizik", color: "#26d9a0", folder: "work" },
-      { id: "c3", name: "AYT kimya", color: "#ffb74d", folder: "work" },
-      { id: "c4", name: "AYT matematik", color: "#ff4d86", folder: "work" },
-      { id: "c5", name: "Ders", color: "#90b4c8", folder: "work" },
-      { id: "c6", name: "Not tekrarı", color: "#a1887f", folder: "work" },
-      { id: "c7", name: "Reading", color: "#9575ff", folder: "work" },
-      { id: "c8", name: "İngilizce", color: "#e53935", folder: "work" }
-    ],
+    categories: [],
     presets: [
       { id: "p1", name: "Pomodoro", minutes: 25 },
       { id: "p2", name: "1 saat", minutes: 60 },
@@ -3727,26 +3718,29 @@
 
   // Adımı göster: önce baloncuğu gizle, arayüzü hazırla, öğeye kaydır, sonra yeniden çiz.
   // dir: 1 ileri, -1 geri. Görünmeyen bir öğe varsa aynı yönde bir sonrakine geçer.
+  function tourPanelFor(i) {
+    for (let k = i; k >= 0; k--) if (TOUR_STEPS[k].panel) return TOUR_STEPS[k].panel;
+    return null;
+  }
+
   function tourGo(dir) {
     const seq = ++tourSeq;
     if (tourIdx < 0 || tourIdx >= TOUR_STEPS.length) { tourEnd(); return; }
     const step = TOUR_STEPS[tourIdx];
     if (tourBubble) tourBubble.classList.add("hide");
-    if (step.panel) openPanelFor(step.panel);
-    else if (currentPanel) closePanel(); // ana ekran adımlarında yan pencere açık kalmasın
+    // Paneli olmayan adım, kendinden önceki en yakın panel adımının panelinde kalır (geri giderken de doğru)
+    const panel = tourPanelFor(tourIdx);
+    if (panel) openPanelFor(panel);
+    else if (currentPanel) closePanel();
     if (step.prep) step.prep();
 
     setTimeout(() => {
       if (seq !== tourSeq) return;
+      // Öğe yoksa (ör. henüz hiç kategori yok) adım atlanmaz; baloncuk ortada, vurgusuz gösterilir
       const el = step.sel ? document.querySelector(step.sel) : null;
-      if (!el || el.getBoundingClientRect().width === 0) {
-        tourIdx += dir;
-        tourGo(dir);
-        return;
-      }
-      tourTarget = el;
+      tourTarget = el && el.getBoundingClientRect().width > 0 ? el : null;
       tourStep = step;
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (tourTarget) tourTarget.scrollIntoView({ block: "center", behavior: "smooth" });
       setTimeout(() => {
         if (seq === tourSeq) tourRender();
       }, 450);
@@ -3777,11 +3771,23 @@
 
   // Yeniden boyutlanma ve kaydırmada konumu yenile
   function tourRefresh() {
-    if (tourTarget && tourBubble && !tourBubble.classList.contains("hide")) tourPosition();
+    if (tourBubble && !tourBubble.classList.contains("hide")) tourPosition();
   }
 
   function tourPosition() {
-    if (!tourTarget || !tourBubble) return;
+    if (!tourBubble || !tourHl) return;
+    if (!tourTarget) {
+      // Hedef yoksa vurguyu gizle, baloncuğu ekranın ortasına al
+      tourHl.style.display = "none";
+      const bw0 = 300, bh0 = tourBubble.offsetHeight;
+      tourBubble.className = "tour-bubble";
+      Object.assign(tourBubble.style, {
+        left: Math.max(12, (window.innerWidth - bw0) / 2) + "px",
+        top: Math.max(12, (window.innerHeight - bh0) / 2) + "px"
+      });
+      return;
+    }
+    tourHl.style.display = "";
     const r = tourTarget.getBoundingClientRect();
     if (r.width === 0) return;
 
