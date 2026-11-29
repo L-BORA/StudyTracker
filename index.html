@@ -726,6 +726,22 @@
   .menu-btn:hover { color: var(--text); padding-left: 18px; background: var(--glass); }
   .menu-btn.active { color: var(--text); border-bottom-color: var(--accent); border-radius: 10px 10px 0 0; }
 
+  /* ---------- GİRİŞ KAPISI ---------- */
+  .auth-gate {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: var(--bg);
+  }
+  .auth-gate[hidden] { display: none; }
+  .auth-card {
+    width: min(380px, 100%); display: flex; flex-direction: column; gap: 16px;
+    padding: 32px 24px; text-align: center;
+    background: var(--glass); border: 1px solid var(--border); border-radius: 20px;
+  }
+  .auth-brand { font-size: 28px; font-weight: 700; color: var(--accent); }
+  .auth-text { color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .auth-msg { color: var(--muted); font-size: 13px; min-height: 18px; }
+
   /* ---------- SOL AÇILIR PANEL ---------- */
   .side-panel {
     position: relative; z-index: 1;
@@ -1339,6 +1355,16 @@
 <div class="aurora"><span></span><span></span><span></span></div>
 <div class="scrim" id="scrim"></div>
 
+<!-- GİRİŞ KAPISI: giriş yapılmadan uygulama kullanılamaz -->
+<div class="auth-gate" id="authGate">
+  <div class="auth-card">
+    <div class="auth-brand">Focus</div>
+    <p class="auth-text">Uygulamayı kullanmak için Google hesabınla giriş yapmalısın. Kayıtların yalnızca hesabında saklanır, tarayıcıda tutulmaz.</p>
+    <button class="btn" id="authGateBtn" style="width:100%">Google ile giriş yap</button>
+    <p class="auth-msg" id="authGateMsg">Hesap kontrol ediliyor…</p>
+  </div>
+</div>
+
 <!-- NAV -->
 <nav class="nav" id="nav">
   <button class="hamburger" id="hamburger" aria-label="Menüyü aç">
@@ -1614,12 +1640,9 @@
   }
 
   function loadData() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return normalizeData(saved ? JSON.parse(saved) : structuredClone(defaultData));
-    } catch (e) {
-      return normalizeData(structuredClone(defaultData));
-    }
+    // Veriler yalnızca Google hesabında tutulur; tarayıcıdaki eski kayıtlar silinir
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    return normalizeData(structuredClone(defaultData));
   }
 
   let data = loadData();
@@ -1644,8 +1667,7 @@
   function saveData() {
     if (demoBackup) return; // örnek veri kaydedilmez
     data.updatedAt = Date.now();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    scheduleCloudPush();
+    scheduleCloudPush(); // veriler yalnızca Google hesabına yazılır
   }
   function uid() { return Math.random().toString(36).slice(2, 10); }
 
@@ -2156,8 +2178,9 @@
   // Güvenlik kuralı yalnızca oturum açmış kişinin kendi belgesine erişmesine izin verir.
   const cloud = {
     signedIn: false,
+    ready: false,   // hesaptaki veriler yüklendi mi
     user: null,
-    status: "Giriş yapılmadı · veriler bu tarayıcıda",
+    status: "Hesap kontrol ediliyor…",
   };
   let fsdb = null;
 
@@ -2167,9 +2190,18 @@
     if (el) el.textContent = text;
   }
 
+  // Giriş kapısı: giriş yapılmadan ve veriler yüklenmeden uygulama kullanılamaz
+  function updateGate(msg) {
+    const gate = document.getElementById("authGate");
+    const open = !(cloud.signedIn && cloud.ready);
+    gate.hidden = !open;
+    if (msg !== undefined) document.getElementById("authGateMsg").textContent = msg;
+  }
+
   function initFirebase() {
     if (!window.firebase) {
       setCloudStatus("Firebase yüklenemedi · internet bağlantını kontrol et");
+      updateGate("Firebase yüklenemedi · internet bağlantını kontrol et");
       return;
     }
     firebase.initializeApp(FIREBASE_CONFIG);
@@ -2179,21 +2211,22 @@
       else {
         const wasSignedIn = cloud.signedIn;
         cloud.signedIn = false;
+        cloud.ready = false;
         cloud.user = null;
-        if (wasSignedIn) clearLocalData();
-        setCloudStatus(wasSignedIn ? SIGNED_OUT_TEXT : "Giriş yapılmadı · veriler bu tarayıcıda");
+        if (wasSignedIn) resetLocalState();
+        setCloudStatus(wasSignedIn ? SIGNED_OUT_TEXT : "Giriş yapılmadı");
+        updateGate(wasSignedIn ? SIGNED_OUT_TEXT : "Devam etmek için Google ile giriş yap");
         renderAccount();
       }
     });
   }
 
-  const SIGNED_OUT_TEXT = "Çıkış yapıldı · bu tarayıcıda veri kalmadı";
+  const SIGNED_OUT_TEXT = "Çıkış yapıldı · devam etmek için giriş yap";
 
-  // Çıkıştan sonra bu tarayıcıdaki kayıtları siler; veri yalnızca bulutta kalır
-  function clearLocalData() {
+  // Çıkıştan sonra bellekteki veriyi temizler; hiçbir şey tarayıcıda kalmaz
+  function resetLocalState() {
     clearTimeout(pushTimer);
     pushTimer = null;
-    localStorage.removeItem(STORAGE_KEY);
     data = normalizeData(structuredClone(defaultData));
     renderAll();
   }
@@ -2215,7 +2248,7 @@
 
   let pushTimer = null;
   function scheduleCloudPush() {
-    if (!cloud.signedIn) return;
+    if (!cloud.signedIn || !cloud.ready) return;
     clearTimeout(pushTimer);
     setCloudStatus("Kaydediliyor…");
     pushTimer = setTimeout(async () => {
@@ -2230,21 +2263,22 @@
 
   async function onSignedIn(user) {
     cloud.signedIn = true;
+    cloud.ready = false;
     cloud.user = user;
-    setCloudStatus("Senkronize ediliyor…");
+    setCloudStatus("Veriler yükleniyor…");
+    updateGate("Veriler yükleniyor…");
     try {
       const remote = await cloudPull(user.uid);
-      if (remote && remote.updatedAt > (data.updatedAt || 0)) {
-        data = normalizeData(remote.data);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-        renderAll();
-      } else {
-        await cloudPush();
-      }
+      // Tarayıcıdaki veri asla hesaba yazılmaz; yalnızca hesaptaki veri kullanılır
+      data = normalizeData(remote ? remote.data : structuredClone(defaultData));
+      cloud.ready = true;
+      renderAll();
       setCloudStatus("Senkron ✔ · " + (user.email || ""));
     } catch (e) {
       setCloudStatus("Senkron hatası: " + (e.code || e.message || "bilinmeyen"));
+      updateGate("Veriler yüklenemedi · " + (e.code || e.message || "bilinmeyen hata"));
     }
+    updateGate();
     renderAccount();
   }
 
@@ -2256,6 +2290,7 @@
       console.error("Google girişi hatası:", e);
       const detail = (e && (e.code || e.message)) || String(e);
       setCloudStatus("Giriş yapılamadı · " + String(detail).slice(0, 140));
+      updateGate("Giriş yapılamadı · " + String(detail).slice(0, 140));
       renderAccount();
     }
   }
@@ -2271,7 +2306,6 @@
         await cloudPush();
       }
       await firebase.auth().signOut();
-      setCloudStatus(SIGNED_OUT_TEXT);
     } catch (e) {
       console.error("Çıkış hatası:", e);
       setCloudStatus("Çıkış yapılamadı · " + String((e && (e.code || e.message)) || e).slice(0, 140));
@@ -2337,6 +2371,7 @@
     nav.classList.toggle("menu-open", open);
     scrim.classList.toggle("visible", open || sidePanel.classList.contains("open"));
   }
+  document.getElementById("authGateBtn").addEventListener("click", signIn);
   document.getElementById("hamburger").addEventListener("click", () => {
     setNavMenu(!nav.classList.contains("menu-open"));
   });
