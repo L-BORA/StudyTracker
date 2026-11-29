@@ -719,6 +719,7 @@
     text-align: left; padding: 11px 12px; border-radius: 10px;
     cursor: pointer; font-size: 14.5px; font-weight: 500;
     border-bottom: 2px solid transparent;
+    border-bottom-left-radius: 0; border-bottom-right-radius: 0;
     transition: color 0.3s ease, padding-left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.35s ease, background 0.3s ease;
     white-space: nowrap;
   }
@@ -1273,6 +1274,7 @@
       width: auto; text-align: left;
       padding: 11px 12px; border-radius: 10px; border: none;
       border-bottom: 2px solid transparent;
+      border-bottom-left-radius: 0; border-bottom-right-radius: 0;
       background: none; color: var(--muted); font-size: 14.5px; font-weight: 500;
     }
     .nav.menu-open .menu-btn:hover { color: var(--text); padding-left: 18px; background: var(--glass); }
@@ -2175,12 +2177,25 @@
     firebase.auth().onAuthStateChanged(user => {
       if (user) onSignedIn(user);
       else {
+        const wasSignedIn = cloud.signedIn;
         cloud.signedIn = false;
         cloud.user = null;
-        setCloudStatus("Giriş yapılmadı · veriler bu tarayıcıda");
+        if (wasSignedIn) clearLocalData();
+        setCloudStatus(wasSignedIn ? SIGNED_OUT_TEXT : "Giriş yapılmadı · veriler bu tarayıcıda");
         renderAccount();
       }
     });
+  }
+
+  const SIGNED_OUT_TEXT = "Çıkış yapıldı · bu tarayıcıda veri kalmadı";
+
+  // Çıkıştan sonra bu tarayıcıdaki kayıtları siler; veri yalnızca bulutta kalır
+  function clearLocalData() {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    localStorage.removeItem(STORAGE_KEY);
+    data = normalizeData(structuredClone(defaultData));
+    renderAll();
   }
 
   async function cloudPull(uid) {
@@ -2256,9 +2271,7 @@
         await cloudPush();
       }
       await firebase.auth().signOut();
-      cloud.signedIn = false;
-      cloud.user = null;
-      setCloudStatus("Çıkış yapıldı · veriler bu tarayıcıda");
+      setCloudStatus(SIGNED_OUT_TEXT);
     } catch (e) {
       console.error("Çıkış hatası:", e);
       setCloudStatus("Çıkış yapılamadı · " + String((e && (e.code || e.message)) || e).slice(0, 140));
