@@ -741,6 +741,17 @@
   .auth-brand { font-size: 28px; font-weight: 700; color: var(--accent); }
   .auth-text { color: var(--muted); font-size: 14px; line-height: 1.6; }
   .auth-msg { color: var(--muted); font-size: 13px; min-height: 18px; }
+  .review-badge {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 90;
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px;
+    background: var(--glass-strong); border: 1px solid var(--border); border-radius: 999px;
+    font-size: 13px; color: var(--muted); white-space: nowrap; box-shadow: 0 10px 30px -12px rgba(0,0,0,.5);
+  }
+  .review-badge[hidden] { display: none; }
+  .review-badge button {
+    border: none; border-radius: 999px; padding: 7px 14px; cursor: pointer;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 600;
+  }
 
   /* ---------- SOL AÇILIR PANEL ---------- */
   .side-panel {
@@ -1359,10 +1370,15 @@
 <div class="auth-gate" id="authGate">
   <div class="auth-card">
     <div class="auth-brand">Focus</div>
-    <p class="auth-text">Uygulamayı kullanmak için Google hesabınla giriş yapmalısın. Kayıtların yalnızca hesabında saklanır, tarayıcıda tutulmaz.</p>
+    <p class="auth-text">Bu site yalnızca incelemeye açık bir modda kullanılabilir. İnceleme modunda yapılan kayıtlar Google hesabına aktarılamaz ve hiçbir yerde saklanmaz. Kayıtların saklanması için Google hesabınla giriş yap.</p>
     <button class="btn" id="authGateBtn" style="width:100%">Google ile giriş yap</button>
+    <button class="btn secondary" id="reviewBtn" style="width:100%">İnceleme modunda devam et</button>
     <p class="auth-msg" id="authGateMsg">Hesap kontrol ediliyor…</p>
   </div>
+</div>
+<div class="review-badge" id="reviewBadge" hidden>
+  <span>İnceleme modu · kayıtlar saklanmaz</span>
+  <button id="reviewBadgeBtn">Giriş yap</button>
 </div>
 
 <!-- NAV -->
@@ -1667,6 +1683,7 @@
   function saveData() {
     if (demoBackup) return; // örnek veri kaydedilmez
     data.updatedAt = Date.now();
+    if (reviewMode) return; // inceleme modunda hiçbir şey kaydedilmez
     scheduleCloudPush(); // veriler yalnızca Google hesabına yazılır
   }
   function uid() { return Math.random().toString(36).slice(2, 10); }
@@ -2176,6 +2193,7 @@
   // ============ GOOGLE GİRİŞ VE BULUT SENKRON (Firebase) ============
   // Her kullanıcının verisi Firestore'da users/{uid} belgesinde tutulur.
   // Güvenlik kuralı yalnızca oturum açmış kişinin kendi belgesine erişmesine izin verir.
+  let reviewMode = false; // İnceleme modu: hiçbir şey kaydedilmez, yalnızca denemeye izin verilir
   const cloud = {
     signedIn: false,
     ready: false,   // hesaptaki veriler yüklendi mi
@@ -2193,8 +2211,9 @@
   // Giriş kapısı: giriş yapılmadan ve veriler yüklenmeden uygulama kullanılamaz
   function updateGate(msg) {
     const gate = document.getElementById("authGate");
-    const open = !(cloud.signedIn && cloud.ready);
-    gate.hidden = !open;
+    const loggedIn = cloud.signedIn && cloud.ready;
+    gate.hidden = loggedIn || reviewMode;
+    document.getElementById("reviewBadge").hidden = loggedIn || !reviewMode;
     if (msg !== undefined) document.getElementById("authGateMsg").textContent = msg;
   }
 
@@ -2213,7 +2232,7 @@
         cloud.signedIn = false;
         cloud.ready = false;
         cloud.user = null;
-        if (wasSignedIn) resetLocalState();
+        if (wasSignedIn) { reviewMode = false; resetLocalState(); }
         setCloudStatus(wasSignedIn ? SIGNED_OUT_TEXT : "Giriş yapılmadı");
         updateGate(wasSignedIn ? SIGNED_OUT_TEXT : "Devam etmek için Google ile giriş yap");
         renderAccount();
@@ -2262,6 +2281,7 @@
   }
 
   async function onSignedIn(user) {
+    reviewMode = false;
     cloud.signedIn = true;
     cloud.ready = false;
     cloud.user = user;
@@ -2372,6 +2392,14 @@
     scrim.classList.toggle("visible", open || sidePanel.classList.contains("open"));
   }
   document.getElementById("authGateBtn").addEventListener("click", signIn);
+  document.getElementById("reviewBtn").addEventListener("click", () => {
+    reviewMode = true;
+    updateGate();
+  });
+  document.getElementById("reviewBadgeBtn").addEventListener("click", () => {
+    reviewMode = false;
+    updateGate("Devam etmek için Google ile giriş yap");
+  });
   document.getElementById("hamburger").addEventListener("click", () => {
     setNavMenu(!nav.classList.contains("menu-open"));
   });
