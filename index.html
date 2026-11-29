@@ -2245,8 +2245,26 @@
     }
   }
 
-  function signOut() {
-    firebase.auth().signOut();
+  async function signOut() {
+    const outBtn = document.getElementById("signOutBtn");
+    if (outBtn) outBtn.disabled = true;
+    try {
+      // Bekleyen bulut kaydı varsa çıkmadan önce gönder
+      if (pushTimer) {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        await cloudPush();
+      }
+      await firebase.auth().signOut();
+      cloud.signedIn = false;
+      cloud.user = null;
+      setCloudStatus("Çıkış yapıldı · veriler bu tarayıcıda");
+    } catch (e) {
+      console.error("Çıkış hatası:", e);
+      setCloudStatus("Çıkış yapılamadı · " + String((e && (e.code || e.message)) || e).slice(0, 140));
+      if (outBtn) outBtn.disabled = false;
+    }
+    renderAccount();
   }
 
   function renderAccount() {
